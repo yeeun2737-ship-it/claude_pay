@@ -339,6 +339,9 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .day-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 4px; }
 .chip-btn { flex: none; font: inherit; font-size: 12px; padding: 4px 12px; color: var(--ink); background: var(--paper-2); border: 1.2px solid var(--line); border-radius: 999px; cursor: pointer; }
 .chip-btn.on { background: var(--mustard); border-color: var(--edge); font-weight: 700; }
+.chip-btn .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 2px; border: 1px solid var(--edge); vertical-align: -0.5px; }
+.color-filter { margin: 0 0 10px; }
+.cat-filter { margin: 10px 0 0; }
 .map-box { width: 100%; height: 300px; border: 1.3px solid var(--edge); border-radius: 12px; overflow: hidden; background: var(--sky); }
 .mini-map { width: 100%; height: 200px; border: 1.3px solid var(--edge); border-radius: 12px; overflow: hidden; background: var(--sky); }
 .pin { min-width: 28px; height: 28px; padding: 0 4px; border-radius: 999px; border: 2px solid #fffaf0; box-shadow: 0 2px 6px rgba(74, 64, 57, 0.4); color: var(--ink); font-size: 13px; font-weight: 700; display: grid; place-items: center; }

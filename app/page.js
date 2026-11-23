@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
-import { CATEGORIES, CURRENCIES, currencyOf, formatDate, pad, toDateStr, won } from './shared';
+import { CATEGORIES, CURRENCIES, catOf, currencyOf, formatDate, pad, toDateStr, won } from './shared';
 import ExpenseRow from './expense-row';
 import TripsView from './trips';
 import Today from './today';
@@ -65,6 +65,7 @@ export default function Home() {
   const [page, setPage] = useState('today');
   const [tab, setTab] = useState('list');
   const [ledgerYm, setLedgerYm] = useState(null); // 보고 있는 달({ y, m }), 없으면 이번 달
+  const [catFilter, setCatFilter] = useState(''); // 내역에서 볼 카테고리(저장 이름), 비면 전체
   const [session, setSession] = useState(undefined);
   const [authMode, setAuthMode] = useState('login');
   const [email, setEmail] = useState('');
@@ -346,7 +347,7 @@ export default function Home() {
   });
 
   const groups = Object.entries(
-    monthExpenses.reduce((acc, e) => {
+    monthExpenses.filter((e) => !catFilter || catOf(e.category).name === catFilter).reduce((acc, e) => {
       (acc[e.date] ??= []).push(e);
       return acc;
     }, {}),
@@ -666,7 +667,26 @@ export default function Home() {
       )}
 
       <section className="list" hidden={page !== 'ledger' || tab !== 'list'}>
-        {groups.length === 0 && (
+        <div className="day-chips cat-filter" aria-label="카테고리 필터">
+          <button type="button" className={catFilter === '' ? 'chip-btn on' : 'chip-btn'} onClick={() => setCatFilter('')}>
+            전체
+          </button>
+          {CATEGORIES.map((c) => (
+            <button type="button" key={c.name} className={catFilter === c.name ? 'chip-btn on' : 'chip-btn'} onClick={() => setCatFilter(catFilter === c.name ? '' : c.name)}>
+              <i className="dot" style={{ background: c.color }} /> {c.label ?? c.name}
+            </button>
+          ))}
+        </div>
+        {catFilter && groups.length > 0 && (
+          <p className="hint">
+            {(CATEGORIES.find((c) => c.name === catFilter)?.label ?? catFilter)} 합계 {won(groups.reduce((s, [, items]) => s + items.reduce((a, e) => a + e.amount, 0), 0))}
+          </p>
+        )}
+        {groups.length === 0 && catFilter && monthExpenses.length > 0 ? (
+          <div className="empty">
+            <p>{ym.m}월에는 이 카테고리 지출이 없어요</p>
+          </div>
+        ) : groups.length === 0 && (
           <div className="empty">
             <p><Icon name="book" size={44} /></p>
             <p>{isThisMonth ? '아직 쓴 돈이 없어요!' : `${ym.m}월에는 쓴 돈이 없어요`}</p>

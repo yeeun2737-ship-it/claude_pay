@@ -8,6 +8,7 @@ import EventSheet from './event-sheet';
 import TaskRow from './task-row';
 import TaskSheet from './task-sheet';
 import Icon from './icons';
+import ColorFilter, { matchColor, useColorFilter } from './color-filter';
 
 // 월간 달력: 날짜 칸에 일정, 여행 기간 띠를 보여주고 날짜를 누르면 그날을 자세히 본다.
 export default function Month({ setError }) {
@@ -15,6 +16,8 @@ export default function Month({ setError }) {
   const [ym, setYm] = useState({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) });
   const [selected, setSelected] = useState(today);
   const [sheet, setSheet] = useState(null); // { kind: 'event' | 'task', item, day }
+  const [cf, setCf] = useColorFilter();
+  const showTrips = cf === '' || cf === 'green'; // 여행은 초록 라벨로 취급
 
   const first = `${ym.y}-${pad(ym.m)}-01`;
   const offset = weekday(first);
@@ -28,8 +31,8 @@ export default function Month({ setError }) {
   const categories = [...new Set([...P.tasks, ...P.events].map((x) => x.category).filter(Boolean))];
 
   const eventsOn = (day) =>
-    P.events.filter((ev) => occursOn(ev, day)).sort((a, b) => ((a.start_time ?? '99') < (b.start_time ?? '99') ? -1 : 1));
-  const tripsOn = (day) => P.trips.filter((t) => t.start_date <= day && day <= t.end_date);
+    P.events.filter((ev) => occursOn(ev, day) && matchColor(cf, ev)).sort((a, b) => ((a.start_time ?? '99') < (b.start_time ?? '99') ? -1 : 1));
+  const tripsOn = (day) => (showTrips ? P.trips.filter((t) => t.start_date <= day && day <= t.end_date) : []);
 
   const move = (delta) => {
     const d = new Date(Date.UTC(ym.y, ym.m - 1 + delta, 1));
@@ -40,7 +43,7 @@ export default function Month({ setError }) {
 
   const workoutDays = new Set(P.workouts.map((w) => w.day));
   const selEvents = eventsOn(selected);
-  const selTasks = P.tasks.filter((t) => occursOn(t, selected));
+  const selTasks = P.tasks.filter((t) => occursOn(t, selected) && matchColor(cf, t));
 
   return (
     <section className="month">
@@ -73,6 +76,8 @@ export default function Month({ setError }) {
         )}
       </div>
 
+      <ColorFilter value={cf} onChange={setCf} />
+
       <div className="cal">
         {WEEKDAY_NAMES.map((n, i) => (
           <span key={n} className={i === 0 ? 'cal-dow red' : i === 6 ? 'cal-dow sat' : 'cal-dow'}>
@@ -81,7 +86,7 @@ export default function Month({ setError }) {
         ))}
         {days.map((day) => {
           const evs = eventsOn(day);
-          const tks = P.tasks.filter((t) => occursOn(t, day));
+          const tks = P.tasks.filter((t) => occursOn(t, day) && matchColor(cf, t));
           const bands = tripsOn(day);
           const cls = ['cal-cell', day === today && 'today', day === selected && 'sel', !day.startsWith(`${ym.y}-${pad(ym.m)}`) && 'dim']
             .filter(Boolean)

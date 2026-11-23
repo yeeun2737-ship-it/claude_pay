@@ -8,6 +8,7 @@ import EventSheet from './event-sheet';
 import TaskRow from './task-row';
 import TaskSheet from './task-sheet';
 import Icon from './icons';
+import ColorFilter, { matchColor, useColorFilter } from './color-filter';
 
 // 주간 스케줄표: 월~일 요일별 줄에 그날의 일정·할 일·여행을 보여준다.
 export default function Week({ setError }) {
@@ -16,13 +17,15 @@ export default function Week({ setError }) {
   const sunday = addDays(monday, 6);
   const P = usePlanner(monday, sunday, setError);
   const [sheet, setSheet] = useState(null); // { kind: 'event' | 'task', item, day }
+  const [cf, setCf] = useColorFilter();
+  const showTrips = cf === '' || cf === 'green'; // 여행은 초록 라벨로 취급
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const categories = [...new Set([...P.tasks, ...P.events].map((x) => x.category).filter(Boolean))];
 
   const eventsOn = (day) =>
     P.events
-      .filter((ev) => occursOn(ev, day))
+      .filter((ev) => occursOn(ev, day) && matchColor(cf, ev))
       .sort((a, b) => (a.start_time ?? '99') < (b.start_time ?? '99') ? -1 : (a.start_time ?? '99') > (b.start_time ?? '99') ? 1 : 0);
 
   const close = () => setSheet(null);
@@ -51,12 +54,14 @@ export default function Week({ setError }) {
         )}
       </div>
 
+      <ColorFilter value={cf} onChange={setCf} />
+
       <ul className="week-list">
         {days.map((day) => {
           const wd = weekday(day);
-          const bands = P.trips.filter((t) => t.start_date <= day && day <= t.end_date);
-          const dayItems = P.items.filter((i) => i.day === day);
-          const dayTasks = P.tasks.filter((t) => occursOn(t, day));
+          const bands = showTrips ? P.trips.filter((t) => t.start_date <= day && day <= t.end_date) : [];
+          const dayItems = showTrips ? P.items.filter((i) => i.day === day) : [];
+          const dayTasks = P.tasks.filter((t) => occursOn(t, day) && matchColor(cf, t));
           const dayEvents = eventsOn(day);
           const empty = !bands.length && !dayItems.length && !dayTasks.length && !dayEvents.length;
           return (

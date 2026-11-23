@@ -8,6 +8,7 @@ import TaskSheet from './task-sheet';
 import EventSheet from './event-sheet';
 import { labelHex } from './shared';
 import Icon from './icons';
+import ColorFilter, { matchColor, useColorFilter } from './color-filter';
 
 const ROW = 44; // 시간표 한 시간 높이(px)
 const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -52,6 +53,7 @@ export default function Today({ setError }) {
   const [sheet, setSheet] = useState(null); // { task: 수정 중인 할 일 또는 null }
   const [evSheet, setEvSheet] = useState(null); // { event, time }
   const [quick, setQuick] = useState('');
+  const [cf, setCf] = useColorFilter();
 
   useEffect(() => {
     Promise.all([
@@ -73,14 +75,14 @@ export default function Today({ setError }) {
   const doneSet = new Set(checks.map((c) => `${c.task_id}|${c.day}`));
   const isDone = (t, day) => doneSet.has(`${t.id}|${day}`);
 
-  const todays = tasks.filter((t) => occursOn(t, day));
+  const todays = tasks.filter((t) => occursOn(t, day) && matchColor(cf, t));
   const doneCount = todays.filter((t) => isDone(t, day)).length;
   // 반복하지 않는 할 일 중 날짜가 지났는데 아직 체크 안 한 것
-  const overdue = tasks.filter((t) => t.repeat === 'none' && t.day < today && !isDone(t, t.day)).sort((a, b) => (a.day < b.day ? -1 : 1));
+  const overdue = tasks.filter((t) => t.repeat === 'none' && t.day < today && !isDone(t, t.day) && matchColor(cf, t)).sort((a, b) => (a.day < b.day ? -1 : 1));
   const categories = [...new Set([...tasks, ...events].map((t) => t.category).filter(Boolean))];
 
   // 시간표: 기본 6~23시, 그 밖 시간의 일정이 있으면 범위를 넓힌다
-  const dayEvents = events.filter((ev) => occursOn(ev, day));
+  const dayEvents = events.filter((ev) => occursOn(ev, day) && matchColor(cf, ev));
   const allDay = dayEvents.filter((ev) => !ev.start_time);
   const timed = dayEvents.filter((ev) => ev.start_time).sort((a, b) => (a.start_time < b.start_time ? -1 : 1));
   const hourOf = (ev) => Number(ev.start_time.slice(0, 2));
@@ -155,6 +157,8 @@ export default function Today({ setError }) {
           {todays.length === 0 ? `${isToday ? '오늘 ' : ''}할 일이 아직 없어요` : `${doneCount} / ${todays.length} 완료`}
         </small>
       </div>
+
+      <ColorFilter value={cf} onChange={setCf} />
 
       {overdue.length > 0 && (
         <div className="card">
