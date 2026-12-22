@@ -12,6 +12,7 @@ import Workout from './workout';
 import Memo from './memo';
 import Icon from './icons';
 import { askConfirm } from './confirm';
+import { downloadBackup } from './backup';
 
 // 아래 책갈피 메뉴
 const PAGES = [
@@ -50,8 +51,6 @@ const toPassword = (pin) => `${pin}-tikkeul`;
 function authMessage(error) {
   const m = error.message ?? '';
   if (m.includes('Invalid login credentials')) return '이메일 또는 비밀번호가 맞지 않아요';
-  if (m.includes('already registered')) return '이미 가입된 이메일이에요';
-  if (m.includes('at least')) return '비밀번호는 숫자 4자리예요';
   if (m.includes('Email not confirmed')) return '메일 인증을 먼저 완료해 주세요';
   if (m.includes('rate limit')) return '요청이 너무 많아요. 잠시 후 다시 시도해 주세요';
   return m;
@@ -67,12 +66,12 @@ export default function Home() {
   const [ledgerYm, setLedgerYm] = useState(null); // 보고 있는 달({ y, m }), 없으면 이번 달
   const [catFilter, setCatFilter] = useState(''); // 내역에서 볼 카테고리(저장 이름), 비면 전체
   const [session, setSession] = useState(undefined);
-  const [authMode, setAuthMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
-  const [authInfo, setAuthInfo] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNote, setBackupNote] = useState('');
   const [pwOpen, setPwOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' });
   const [pwMessage, setPwMessage] = useState('');
@@ -139,29 +138,36 @@ export default function Home() {
     });
   }, [userId]);
 
+  // 외부 가입 차단: 공개 회원가입(signUp) 경로를 없앴다. 기존 계정의 로그인만 받는다.
+  // Supabase Auth API 직접 호출까지 막으려면 Supabase 대시보드에서 신규 가입을 꺼야 한다.
   async function authenticate(e) {
     e.preventDefault();
     setAuthBusy(true);
     setAuthError('');
-    setAuthInfo('');
-    const credentials = { email: email.trim(), password: toPassword(password) };
-    const { data, error } =
-      authMode === 'login'
-        ? await supabase.auth.signInWithPassword(credentials)
-        : await supabase.auth.signUp(credentials);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password: toPassword(password),
+    });
     setAuthBusy(false);
     if (error) {
       setAuthError(authMessage(error));
       return;
     }
-    if (authMode === 'signup' && data.user?.identities?.length === 0) {
-      setAuthError('이미 가입된 이메일이에요');
-      return;
-    }
-    if (authMode === 'signup' && !data.session) {
-      setAuthInfo('인증 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요 ');
-    }
     setPassword('');
+  }
+
+  async function backup() {
+    setBackupBusy(true);
+    setBackupNote('');
+    setError('');
+    try {
+      const { filename, total } = await downloadBackup();
+      setBackupNote(`백업 파일을 저장했어요: ${filename} (${total}건)`);
+    } catch (err) {
+      setError('백업을 내보내지 못했어요: ' + err.message);
+    } finally {
+      setBackupBusy(false);
+    }
   }
 
   async function scanReceipt(e) {
@@ -250,17 +256,17 @@ export default function Home() {
     setEditingId(null);
     setTab('list');
     setPage('today');
+    setBackupNote('');
   }
 
   if (session === undefined) return <main className="app" />;
 
   if (!session) {
-    const login = authMode === 'login';
     return (
       <main className="app lock">
         <form className="hero" onSubmit={authenticate}>
           <p className="brand"><Icon name="diary" size={30} /> 소소노트</p>
-          <p className="label">{login ? '로그인하고 내 다이어리를 열어요' : '이메일로 내 다이어리를 만들어요'}</p>
+          <p className="label">로그인하고 내 다이어리를 열어요</p>
           <input
             className="auth-in"
             type="email"
@@ -274,7 +280,7 @@ export default function Home() {
           <input
             className="auth-in"
             type="password"
-            autoComplete={login ? 'current-password' : 'new-password'}
+            autoComplete="current-password"
             inputMode="numeric"
             pattern="[0-9]{4}"
             maxLength={4}
@@ -286,20 +292,8 @@ export default function Home() {
             aria-label="비밀번호"
           />
           {authError && <p className="lock-error">{authError}</p>}
-          {authInfo && <p className="lock-error">{authInfo}</p>}
           <button type="submit" className="unlock" disabled={authBusy}>
-            {authBusy ? '잠시만요...' : login ? '로그인' : '가입하기'}
-          </button>
-          <button
-            type="button"
-            className="switch"
-            onClick={() => {
-              setAuthMode(login ? 'signup' : 'login');
-              setAuthError('');
-              setAuthInfo('');
-            }}
-          >
-            {login ? '계정이 없어요 → 가입하기' : '이미 계정이 있어요 → 로그인'}
+            {authBusy ? '잠시만요...' : '로그인'}
           </button>
         </form>
       </main>
@@ -496,15 +490,21 @@ export default function Home() {
   return (
     <main className="app">
       <header className="topbar">
-        <button className="top-btn" onClick={openPassword}>
-          <Icon name="key" size={14} /> 비밀번호
-        </button>
+        <div className="top-left">
+          <button className="top-btn" onClick={backup} disabled={backupBusy} aria-label="데이터 백업(JSON) 내보내기">
+            <Icon name="download" size={14} /> {backupBusy ? '저장 중...' : '백업'}
+          </button>
+          <button className="top-btn" onClick={openPassword}>
+            <Icon name="key" size={14} /> 비밀번호
+          </button>
+        </div>
         <p className="brand"><Icon name="diary" size={24} /> 소소노트</p>
         <button className="top-btn" onClick={logout}>
           로그아웃
         </button>
       </header>
 
+      {backupNote && <p className="hint backup-note">{backupNote}</p>}
       {error && <p className="error">{error}</p>}
 
       {page === 'today' && <Today setError={setError} />}
