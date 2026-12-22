@@ -189,6 +189,12 @@ const PATHS = {
   ),
   check: <path d="m6.5 12.5 3.8 3.8 7.2-8" />,
   close: <path d="M7 7l10 10M17 7 7 17" />,
+  download: (
+    <>
+      <path d="M12 4.5V15M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M5 19.5h14" />
+    </>
+  ),
 };
 
 export default function Icon({ name, size = 18, className = '' }) {
